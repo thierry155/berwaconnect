@@ -2,6 +2,7 @@ services:
   - type: web
     name: berwaconnect-api
     runtime: node
+    plan: free
     rootDir: backend
     buildCommand: npm install --include=dev
     startCommand: npm run db:migrate && npm start
@@ -12,8 +13,16 @@ services:
       - key: PORT
         value: 10000
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: berwaconnect-db
+          property: connectionString
       - key: JWT_SECRET
         generateValue: true
       - key: CLIENT_URL
         sync: false
+
+databases:
+  - name: berwaconnect-db
+    plan: free
+    databaseName: berwaconnect
+    user: berwaconnect
