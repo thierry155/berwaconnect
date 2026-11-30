@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Alert,
   Button,
@@ -34,12 +34,14 @@ function ProductFormDialog({
   const [photoPreview, setPhotoPreview] = useState(initialProduct?.imageUrl || '')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const photoInputRef = useRef(null)
 
   const choosePhoto = (event) => {
     const file = event.target.files?.[0]
     if (!file) return
     setPhoto(file)
     setPhotoPreview(URL.createObjectURL(file))
+    event.target.value = ''
   }
 
   const removePhoto = () => {
@@ -153,13 +155,18 @@ function ProductFormDialog({
           <div className="product-photo-upload">
             <input
               accept="image/jpeg,image/png,image/webp"
-              id="product-photo-input"
+              aria-label="Sélectionner une photo du produit"
               onChange={choosePhoto}
+              ref={photoInputRef}
               type="file"
             />
-            <label className="product-photo-button" htmlFor="product-photo-input">
+            <button
+              className="product-photo-button"
+              onClick={() => photoInputRef.current?.click()}
+              type="button"
+            >
               <AddPhotoAlternate /> {photoPreview ? 'Changer la photo' : 'Ajouter une photo depuis l’appareil'}
-            </label>
+            </button>
             {photoPreview && (
               <div className="photo-preview">
                 <img alt="Aperçu du produit" src={photoPreview} />

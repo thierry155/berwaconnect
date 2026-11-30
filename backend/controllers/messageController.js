@@ -1,59 +1,69 @@
-import mongoose from 'mongoose'
-import Message from '../models/Message.js'
+import prisma from '../db/prisma.js'
 import AppError from '../utils/AppError.js'
+import { isUuid, requireUuid } from '../utils/ids.js'
+import { serializeMessage, serializePerson } from '../utils/apiSerializers.js'
+
+const participantSelect = { id: true, name: true }
+const messageInclude = {
+  sender: { select: participantSelect },
+  recipient: { select: participantSelect },
+}
 
 export async function listConversations(request, response) {
-  const userId = request.user._id
-  const messages = await Message.find({
-    $or: [{ sender: userId }, { recipient: userId }],
+  const userId = request.user.id
+  const messages = await prisma.message.findMany({
+    where: { OR: [{ senderId: userId }, { recipientId: userId }] },
+    orderBy: { createdAt: 'desc' },
+    include: messageInclude,
+    take: 200,
   })
-    .sort({ createdAt: -1 })
-    .populate('sender', 'name')
-    .populate('recipient', 'name')
-    .limit(200)
 
   const conversations = new Map()
   for (const message of messages) {
-    const senderId = message.sender._id.toString()
-    const recipientId = message.recipient._id.toString()
-    const other = senderId === userId.toString() ? message.recipient : message.sender
-    const key = other._id.toString()
-    if (!conversations.has(key)) {
-      conversations.set(key, { user: other, messages: [] })
+    const other = message.senderId === userId ? message.recipient : message.sender
+    if (!conversations.has(other.id)) {
+      conversations.set(other.id, {
+        user: serializePerson(other),
+        lastMessage: serializeMessage(message),
+      })
     }
-    conversations.get(key).messages.push(message)
   }
 
-  response.json({ conversations: Array.from(conversations.values()).map((item) => ({
-    user: item.user,
-    lastMessage: item.messages[0],
-  })) })
+  response.json({ conversations: Array.from(conversations.values()) })
 }
 
 export async function getMessages(request, response) {
-  if (!mongoose.isValidObjectId(request.params.userId)) {
-    throw new AppError(400, 'Utilisateur invalide.')
-  }
-  const userId = request.params.userId
-  const messages = await Message.find({
-    $or: [
-      { sender: request.user._id, recipient: userId },
-      { sender: userId, recipient: request.user._id },
-    ],
-  }).sort({ createdAt: 1 }).populate('sender', 'name').populate('recipient', 'name')
-  await Message.updateMany(
-    { sender: userId, recipient: request.user._id, readAt: null },
-    { $set: { readAt: new Date() } },
-  )
-  response.json({ messages })
+  requireUuid(request.params.userId, 'Utilisateur')
+  const otherUserId = request.params.userId
+  const messages = await prisma.message.findMany({
+    where: {
+      OR: [
+        { senderId: request.user.id, recipientId: otherUserId },
+        { senderId: otherUserId, recipientId: request.user.id },
+      ],
+    },
+    orderBy: { createdAt: 'asc' },
+    include: messageInclude,
+  })
+  await prisma.message.updateMany({
+    where: { senderId: otherUserId, recipientId: request.user.id, readAt: null },
+    data: { readAt: new Date() },
+  })
+  response.json({ messages: messages.map(serializeMessage) })
 }
 
 export async function sendMessage(request, response) {
   const { recipientId, text } = request.body
-  if (!mongoose.isValidObjectId(recipientId)) throw new AppError(400, 'Destinataire invalide.')
-  if (recipientId === request.user._id.toString()) throw new AppError(400, 'Vous ne pouvez pas vous envoyer un message.')
-  const message = await Message.create({ sender: request.user._id, recipient: recipientId, text })
-  await message.populate('sender', 'name')
-  await message.populate('recipient', 'name')
-  response.status(201).json({ message })
+  if (!isUuid(recipientId)) throw new AppError(400, 'Destinataire invalide.')
+  if (recipientId === request.user.id) throw new AppError(400, 'Vous ne pouvez pas vous envoyer un message.')
+  const recipient = await prisma.user.findUnique({
+    where: { id: recipientId },
+    select: { id: true },
+  })
+  if (!recipient) throw new AppError(404, 'Destinataire introuvable.')
+  const message = await prisma.message.create({
+    data: { senderId: request.user.id, recipientId, text },
+    include: messageInclude,
+  })
+  response.status(201).json({ message: serializeMessage(message) })
 }

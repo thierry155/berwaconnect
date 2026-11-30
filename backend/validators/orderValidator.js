@@ -3,7 +3,7 @@ import { z } from 'zod'
 const paymentMethods = ['lumicash', 'ecocash', 'ihela', 'cash_on_delivery']
 
 export const createOrderSchema = z.object({
-  sellerId: z.string().regex(/^[a-f\d]{24}$/i, 'Vendeur invalide.'),
+  sellerId: z.string().uuid('Vendeur invalide.'),
   shippingAddress: z.string().trim().min(5, 'Indiquez une adresse complète.').max(500),
   method: z.enum(paymentMethods),
   phone: z.string().trim().max(30).default(''),

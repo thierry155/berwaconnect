@@ -9,7 +9,7 @@ export const createProductSchema = z.object({
   price: z.coerce.number().int().min(0).max(1000000000),
   stock: z.coerce.number().int().min(0).max(1000000),
   phone: z.string().trim().min(6, 'Le numéro de téléphone est requis.').max(30),
-  contactEmail: z.string().trim().email('Adresse e-mail invalide.').max(254),
+  contactEmail: z.string().trim().email('Adresse e-mail invalide.').max(254).transform((value) => value.toLowerCase()),
   workplace: z.string().trim().min(2, 'Le lieu de travail est requis.').max(120),
   imageUrl: z
     .string()

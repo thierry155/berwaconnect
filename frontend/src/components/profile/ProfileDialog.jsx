@@ -69,7 +69,7 @@ function ProfileDialog({ open, user, onClose, onSave }) {
             fullWidth
             label="Type de compte"
             margin="dense"
-            value={user.role === 'admin' ? 'Administrateur' : user.role === 'seller' ? 'Vendeur' : 'Acheteur'}
+            value={user.role === 'admin' ? 'Administratrice / vendeuse' : user.role === 'seller' ? 'Vendeur' : 'Acheteur'}
           />
           <TextField
             fullWidth

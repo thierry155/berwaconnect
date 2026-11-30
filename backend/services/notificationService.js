@@ -1,14 +1,18 @@
-import Notification from '../models/Notification.js'
+import prisma from '../db/prisma.js'
 import { sendEmail } from './emailService.js'
 
 export async function deliverNotificationEmail(notificationId) {
-  const notification = await Notification.findById(notificationId)
-    .populate('user', 'email emailOrderUpdates')
+  const notification = await prisma.notification.findUnique({
+    where: { id: notificationId },
+    include: { user: { select: { email: true, emailOrderUpdates: true } } },
+  })
   if (!notification) throw new Error('Notification à envoyer introuvable.')
 
   if (!notification.user.emailOrderUpdates) {
-    notification.emailStatus = 'disabled'
-    await notification.save()
+    await prisma.notification.update({
+      where: { id: notification.id },
+      data: { emailStatus: 'disabled' },
+    })
     return 'disabled'
   }
 
@@ -21,13 +25,16 @@ export async function deliverNotificationEmail(notificationId) {
     notification.emailStatus = delivery.status
   } catch (error) {
     console.error('Échec de livraison d’un e-mail BerwaConnect.', {
-      notificationId: notification._id.toString(),
+      notificationId: notification.id,
       code: error.code,
       name: error.name,
     })
     notification.emailStatus = 'failed'
   }
 
-  await notification.save()
+  await prisma.notification.update({
+    where: { id: notification.id },
+    data: { emailStatus: notification.emailStatus },
+  })
   return notification.emailStatus
 }

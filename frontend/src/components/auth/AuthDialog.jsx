@@ -6,10 +6,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
   TextField,
   Avatar,
 } from '@mui/material'
@@ -18,7 +14,6 @@ function AuthDialog({ mode, onClose, onLogin, onRegister, onModeChange }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState('buyer')
   const [profilePhoto, setProfilePhoto] = useState(null)
   const [photoPreview, setPhotoPreview] = useState('')
   const [error, setError] = useState('')
@@ -43,7 +38,7 @@ function AuthDialog({ mode, onClose, onLogin, onRegister, onModeChange }) {
     setSubmitting(true)
     try {
       if (isRegister) {
-        await onRegister({ name, email, password, role, profilePhoto })
+        await onRegister({ name, email, password, profilePhoto })
       } else {
         await onLogin({ email, password })
       }
@@ -85,18 +80,6 @@ function AuthDialog({ mode, onClose, onLogin, onRegister, onModeChange }) {
                 required
                 value={name}
               />
-              <FormControl fullWidth margin="dense">
-                <InputLabel id="account-role-label">Type de compte</InputLabel>
-                <Select
-                  label="Type de compte"
-                  labelId="account-role-label"
-                  onChange={(event) => setRole(event.target.value)}
-                  value={role}
-                >
-                  <MenuItem value="buyer">Acheteur</MenuItem>
-                  <MenuItem value="seller">Vendeur</MenuItem>
-                </Select>
-              </FormControl>
             </>
           )}
           <TextField

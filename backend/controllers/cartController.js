@@ -1,78 +1,99 @@
-import mongoose from 'mongoose'
-import Cart from '../models/Cart.js'
-import Product from '../models/Product.js'
+import prisma from '../db/prisma.js'
 import AppError from '../utils/AppError.js'
+import { requireUuid } from '../utils/ids.js'
+import { serializeCart } from '../utils/apiSerializers.js'
 
 async function populatedCart(userId) {
-  const cart = await Cart.findOne({ user: userId }).populate({
-    path: 'items.product',
-    select: 'title price stock imageUrl seller',
-    populate: { path: 'seller', select: 'name city' },
+  const cart = await prisma.cart.findUnique({
+    where: { userId },
+    include: {
+      items: {
+        include: {
+          product: {
+            include: {
+              seller: { select: { id: true, name: true, city: true } },
+            },
+          },
+        },
+      },
+    },
   })
-  if (!cart) return { items: [] }
-  return {
-    id: cart._id,
-    items: cart.items
-      .filter((item) => item.product)
-      .map((item) => ({ product: item.product, quantity: item.quantity })),
-  }
+  return serializeCart(cart)
 }
 
 export async function getCart(request, response) {
-  response.json({ cart: await populatedCart(request.user._id) })
+  response.json({ cart: await populatedCart(request.user.id) })
 }
 
 export async function addCartItem(request, response) {
   const { productId, quantity } = request.body
-  const product = await Product.findById(productId)
-  if (!product) throw new AppError(404, 'Produit introuvable.')
-  if (product.seller.toString() === request.user._id.toString()) {
-    throw new AppError(400, 'Vous ne pouvez pas commander votre propre annonce.')
-  }
+  await prisma.$transaction(async (transaction) => {
+    const product = await transaction.product.findUnique({ where: { id: productId } })
+    if (!product) throw new AppError(404, 'Produit introuvable.')
+    if (product.sellerId === request.user.id) {
+      throw new AppError(400, 'Vous ne pouvez pas commander votre propre annonce.')
+    }
 
-  let cart = await Cart.findOne({ user: request.user._id })
-  if (!cart) cart = await Cart.create({ user: request.user._id, items: [] })
+    const cart = await transaction.cart.upsert({
+      where: { userId: request.user.id },
+      create: { userId: request.user.id },
+      update: {},
+    })
+    const uniqueItem = {
+      cartId_productId: { cartId: cart.id, productId },
+    }
+    const existingItem = await transaction.cartItem.findUnique({ where: uniqueItem })
+    const nextQuantity = (existingItem?.quantity ?? 0) + quantity
+    if (nextQuantity > product.stock) {
+      throw new AppError(409, `Stock insuffisant : il reste ${product.stock} pièce(s).`)
+    }
 
-  const existingItem = cart.items.find((item) => item.product.toString() === productId)
-  const nextQuantity = (existingItem?.quantity ?? 0) + quantity
-  if (nextQuantity > product.stock) {
-    throw new AppError(409, `Stock insuffisant : il reste ${product.stock} pièce(s).`)
-  }
+    await transaction.cartItem.upsert({
+      where: uniqueItem,
+      create: { cartId: cart.id, productId, quantity },
+      update: { quantity: nextQuantity },
+    })
+  })
 
-  if (existingItem) existingItem.quantity = nextQuantity
-  else cart.items.push({ product: productId, quantity })
-  await cart.save()
-
-  response.status(201).json({ cart: await populatedCart(request.user._id) })
+  response.status(201).json({ cart: await populatedCart(request.user.id) })
 }
 
 export async function updateCartItem(request, response) {
-  if (!mongoose.isValidObjectId(request.params.productId)) {
-    throw new AppError(400, 'Identifiant du produit invalide.')
-  }
-  const product = await Product.findById(request.params.productId)
-  if (!product) throw new AppError(404, 'Produit introuvable.')
-  if (request.body.quantity > product.stock) {
-    throw new AppError(409, `Stock insuffisant : il reste ${product.stock} pièce(s).`)
-  }
+  requireUuid(request.params.productId, 'Identifiant du produit')
+  const result = await prisma.$transaction(async (transaction) => {
+    const product = await transaction.product.findUnique({
+      where: { id: request.params.productId },
+    })
+    if (!product) throw new AppError(404, 'Produit introuvable.')
+    if (request.body.quantity > product.stock) {
+      throw new AppError(409, `Stock insuffisant : il reste ${product.stock} pièce(s).`)
+    }
 
-  const cart = await Cart.findOne({ user: request.user._id })
-  if (!cart) throw new AppError(404, 'Panier introuvable.')
-  const item = cart.items.find((entry) => entry.product.toString() === request.params.productId)
-  if (!item) throw new AppError(404, 'Article introuvable dans le panier.')
+    const cart = await transaction.cart.findUnique({ where: { userId: request.user.id } })
+    if (!cart) throw new AppError(404, 'Panier introuvable.')
+    const item = await transaction.cartItem.findUnique({
+      where: {
+        cartId_productId: { cartId: cart.id, productId: product.id },
+      },
+    })
+    if (!item) throw new AppError(404, 'Article introuvable dans le panier.')
 
-  item.quantity = request.body.quantity
-  await cart.save()
-  response.json({ cart: await populatedCart(request.user._id) })
+    await transaction.cartItem.update({
+      where: { id: item.id },
+      data: { quantity: request.body.quantity },
+    })
+    return cart
+  })
+  response.json({ cart: await populatedCart(result.userId) })
 }
 
 export async function removeCartItem(request, response) {
-  if (!mongoose.isValidObjectId(request.params.productId)) {
-    throw new AppError(400, 'Identifiant du produit invalide.')
+  requireUuid(request.params.productId, 'Identifiant du produit')
+  const cart = await prisma.cart.findUnique({ where: { userId: request.user.id } })
+  if (cart) {
+    await prisma.cartItem.deleteMany({
+      where: { cartId: cart.id, productId: request.params.productId },
+    })
   }
-  await Cart.updateOne(
-    { user: request.user._id },
-    { $pull: { items: { product: request.params.productId } } },
-  )
-  response.json({ cart: await populatedCart(request.user._id) })
+  response.json({ cart: await populatedCart(request.user.id) })
 }

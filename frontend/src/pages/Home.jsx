@@ -11,6 +11,8 @@ import {
   DialogTitle,
   IconButton,
   InputBase,
+  Menu,
+  MenuItem,
   Snackbar,
 } from '@mui/material'
 import {
@@ -45,11 +47,14 @@ import {
   EditOutlined,
   Inventory2Outlined,
   CheckroomOutlined,
+  CategoryOutlined,
   Publish,
   ContentCopy,
   DarkMode,
   LightMode,
   AutoAwesome,
+  Language,
+  Whatshot,
 } from '@mui/icons-material'
 import AuthDialog from '../components/auth/AuthDialog.jsx'
 import CommentPanel from '../components/comment/CommentPanel.jsx'
@@ -129,6 +134,8 @@ const categoryTiles = [
 const navItems = [
   { label: 'Accueil', icon: <Home /> },
   { label: 'Explorer', icon: <ExploreOutlined /> },
+  { label: 'Catégories', icon: <CategoryOutlined /> },
+  { label: 'Produits populaires', icon: <Whatshot /> },
   { label: 'Publier', icon: <Publish /> },
   { label: 'Favoris', icon: <FavoriteBorder /> },
   { label: 'Panier', icon: <ShoppingCart />, badge: 'cart' },
@@ -138,6 +145,12 @@ const navItems = [
   { label: 'Profil', icon: <PersonOutlined /> },
   { label: 'Paramètres', icon: <Settings /> },
   { label: 'Déconnexion', icon: <Logout /> },
+]
+
+const translationLanguages = [
+  { code: 'fr', label: 'Français' },
+  { code: 'en', label: 'English' },
+  { code: 'rn', label: 'Kirundi' },
 ]
 
 function Logo() {
@@ -164,7 +177,7 @@ function Sidebar({ active, cartCount, unreadCount, user, onNavigate, onLogout })
             : () => onNavigate(label)
           return (
           <button
-            className={`nav-item ${active === label ? 'active' : ''}`}
+            className={`nav-item ${active === label ? 'active' : ''} ${item.label === 'Déconnexion' && user ? 'logout-item' : ''}`}
             key={item.label}
             onClick={action}
             type="button"
@@ -194,7 +207,94 @@ function Sidebar({ active, cartCount, unreadCount, user, onNavigate, onLogout })
   )
 }
 
-function Topbar({ search, setSearch, onNavigate, user, unreadCount, mode, onToggleMode }) {
+function LanguageSelector({ contentKey }) {
+  const [anchorEl, setAnchorEl] = useState(null)
+  const [selectedLanguage, setSelectedLanguage] = useState(() => {
+    const savedLanguage = localStorage.getItem('berwaconnect-language')
+    return translationLanguages.some(({ code }) => code === savedLanguage) ? savedLanguage : 'fr'
+  })
+  const [translateReady, setTranslateReady] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const initializeGoogleTranslate = () => {
+      if (!active || !window.google?.translate?.TranslateElement) return
+      new window.google.translate.TranslateElement({
+        pageLanguage: 'fr',
+        includedLanguages: translationLanguages.map(({ code }) => code).join(','),
+        autoDisplay: false,
+      }, 'google_translate_element')
+      setTranslateReady(true)
+    }
+
+    window.googleTranslateElementInit = initializeGoogleTranslate
+    if (window.google?.translate?.TranslateElement) {
+      initializeGoogleTranslate()
+    } else if (!document.getElementById('google-translate-script')) {
+      const script = document.createElement('script')
+      script.id = 'google-translate-script'
+      script.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit'
+      script.async = true
+      document.body.appendChild(script)
+    }
+
+    return () => {
+      active = false
+      if (window.googleTranslateElementInit === initializeGoogleTranslate) {
+        delete window.googleTranslateElementInit
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('berwaconnect-language', selectedLanguage)
+    if (!translateReady) return
+    const languageSelect = document.querySelector('.goog-te-combo')
+    if (!languageSelect) return
+    languageSelect.value = selectedLanguage
+    languageSelect.dispatchEvent(new Event('change'))
+  }, [contentKey, selectedLanguage, translateReady])
+
+  return (
+    <>
+      <IconButton
+        aria-label="Changer la langue"
+        aria-haspopup="menu"
+        className="language-toggle"
+        onClick={(event) => setAnchorEl(event.currentTarget)}
+        title="Changer la langue"
+      >
+        <Language />
+      </IconButton>
+      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)}>
+        {translationLanguages.map(({ code, label }) => (
+          <MenuItem
+            key={code}
+            selected={selectedLanguage === code}
+            onClick={() => {
+              setSelectedLanguage(code)
+              setAnchorEl(null)
+            }}
+          >
+            {label}
+          </MenuItem>
+        ))}
+      </Menu>
+      <div id="google_translate_element" className="google-translate-widget" aria-hidden="true" />
+    </>
+  )
+}
+
+function Topbar({
+  search,
+  setSearch,
+  onNavigate,
+  user,
+  unreadCount,
+  mode,
+  onToggleMode,
+  translationContentKey,
+}) {
   return (
     <header className="topbar">
       <label className="search-box">
@@ -218,6 +318,7 @@ function Topbar({ search, setSearch, onNavigate, user, unreadCount, mode, onTogg
         )}
       </label>
       <div className="topbar-user">
+        <LanguageSelector contentKey={translationContentKey} />
         <IconButton
           aria-label={mode === 'light' ? 'Activer le mode sombre' : 'Activer le mode clair'}
           className="theme-toggle"
@@ -459,50 +560,60 @@ function ProductCard({
   )
 }
 
+function CategoryPanel({ onCategory }) {
+  return (
+    <section className="right-card category-card discovery-card">
+      <div className="section-heading">
+        <h2>Catégories</h2>
+        <button className="view-all" onClick={() => onCategory('')} type="button">
+          Tout voir <ArrowForward />
+        </button>
+      </div>
+      <div className="category-grid discovery-category-grid">
+        {categoryTiles.map((category) => (
+          <button
+            className={`category-tile ${category.color}`}
+            key={category.title}
+            onClick={() => onCategory(category.title)}
+            type="button"
+          >
+            {category.icon}
+            <span>{category.title}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function PopularProductsPanel({ onProduct }) {
+  return (
+    <section className="right-card popular-card discovery-card">
+      <h2 className="popular-heading"><span>🔥</span> Produits populaires</h2>
+      <div className="popular-list">
+        {popularProducts.map((product) => (
+          <button
+            className="popular-product"
+            key={product.title}
+            onClick={() => onProduct(product.title)}
+            type="button"
+          >
+            <img src={product.image} alt="" />
+            <span className="popular-info">
+              <strong>{product.title}</strong>
+              <b>{product.price}</b>
+              <span><Favorite /> {product.likes}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function RightPanel({ onCategory }) {
   return (
     <aside className="right-panel">
-      <section className="right-card category-card">
-        <div className="section-heading">
-          <h2>Catégories</h2>
-          <button className="view-all" onClick={() => onCategory('')} type="button">
-            Tout voir <ArrowForward />
-          </button>
-        </div>
-        <div className="category-grid">
-          {categoryTiles.map((category) => (
-            <button
-              className={`category-tile ${category.color}`}
-              key={category.title}
-              onClick={() => onCategory(category.title)}
-              type="button"
-            >
-              {category.icon}
-              <span>{category.title}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="right-card popular-card">
-        <h2 className="popular-heading"><span>🔥</span> Produits populaires</h2>
-        <div className="popular-list">
-          {popularProducts.map((product) => (
-            <button
-              className="popular-product"
-              key={product.title}
-              onClick={() => onCategory(product.title)}
-              type="button"
-            >
-              <img src={product.image} alt="" />
-              <span className="popular-info">
-                <strong>{product.title}</strong>
-                <b>{product.price}</b>
-                <span><Favorite /> {product.likes}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
       <section className="trend-banner">
         <div className="trend-copy">
           <span className="trend-label"><LocalOffer /> Mode tendance</span>
@@ -540,6 +651,7 @@ function App({ mode, onToggleMode }) {
   const [publishOpen, setPublishOpen] = useState(false)
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' })
   const { user, error: authError, login, register, logout, updateProfile } = useAuth()
+  const isSeller = user?.role === 'seller' || user?.role === 'admin'
 
   const notify = useCallback((message, severity = 'success') => {
     setToast({ open: true, message, severity })
@@ -723,7 +835,7 @@ function App({ mode, onToggleMode }) {
         setAuthMode('login')
         return
       }
-      if (user.role !== 'seller') {
+      if (!isSeller) {
         notify('La publication est réservée aux comptes vendeurs.', 'warning')
         setActiveNav('Accueil')
         return
@@ -785,9 +897,16 @@ function App({ mode, onToggleMode }) {
           user={user}
           mode={mode}
           onToggleMode={onToggleMode}
+          translationContentKey={`${activeNav}:${category}:${search}:${products.length}`}
         />
         <div className="content-grid">
           <section className="feed-column">
+            {activeNav === 'Catégories' ? (
+              <CategoryPanel onCategory={selectCategory} />
+            ) : activeNav === 'Produits populaires' ? (
+              <PopularProductsPanel onProduct={selectCategory} />
+            ) : (
+              <>
             <section aria-labelledby="welcome-title" className="welcome-banner">
               <span aria-hidden="true" className="welcome-orb welcome-orb-one" />
               <span aria-hidden="true" className="welcome-orb welcome-orb-two" />
@@ -871,7 +990,7 @@ function App({ mode, onToggleMode }) {
                     ? 'Vérifiez la connexion à l’API puis réessayez.'
                     : search || category
                       ? 'Essayez un autre mot-clé ou explorez une autre catégorie.'
-                        : user?.role === 'seller'
+                        : isSeller
                           ? 'Votre première annonce apparaîtra ici après sa publication.'
                           : user
                             ? 'La publication est réservée aux comptes vendeurs.'
@@ -898,6 +1017,8 @@ function App({ mode, onToggleMode }) {
                     </Button>
                 )}
               </div>
+            )}
+              </>
             )}
           </section>
           <RightPanel onCategory={selectCategory} />

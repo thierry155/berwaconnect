@@ -1,16 +1,16 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import AuthSession from '../models/AuthSession.js'
-import User from '../models/User.js'
+import prisma from '../db/prisma.js'
 import { env } from '../config/env.js'
 import { authCookieName, authCookieOptions } from '../middleware/authMiddleware.js'
+import { isUuid } from '../utils/ids.js'
 
 const sessionDurationMs = 7 * 24 * 60 * 60 * 1000
 const sessionDurationSeconds = sessionDurationMs / 1000
 
 function publicUser(user) {
   return {
-    id: user._id.toString(),
+    id: user.id,
     name: user.name,
     email: user.email,
     role: user.role,
@@ -21,14 +21,16 @@ function publicUser(user) {
 }
 
 async function startSession(user, response) {
-  const session = await AuthSession.create({
-    user: user._id,
-    expiresAt: new Date(Date.now() + sessionDurationMs),
+  const session = await prisma.authSession.create({
+    data: {
+      userId: user.id,
+      expiresAt: new Date(Date.now() + sessionDurationMs),
+    },
   })
   const token = jwt.sign(
-    { sid: session._id.toString() },
+    { sid: session.id },
     env.jwtSecret,
-    { subject: user._id.toString(), expiresIn: sessionDurationSeconds },
+    { subject: user.id, expiresIn: sessionDurationSeconds },
   )
 
   response.cookie(authCookieName, token, {
@@ -39,12 +41,14 @@ async function startSession(user, response) {
 
 export async function register(request, response) {
   const passwordHash = await bcrypt.hash(request.body.password, 12)
-  const user = await User.create({
-    name: request.body.name,
-    email: request.body.email,
-    passwordHash,
-    role: request.body.role,
-    profileImageUrl: request.file ? `/uploads/${request.file.filename}` : '',
+  const user = await prisma.user.create({
+    data: {
+      name: request.body.name,
+      email: request.body.email,
+      passwordHash,
+      role: 'buyer',
+      profileImageUrl: request.file ? `/uploads/${request.file.filename}` : '',
+    },
   })
 
   await startSession(user, response)
@@ -52,7 +56,19 @@ export async function register(request, response) {
 }
 
 export async function login(request, response) {
-  const user = await User.findOne({ email: request.body.email }).select('+passwordHash')
+  const user = await prisma.user.findUnique({
+    where: { email: request.body.email },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      passwordHash: true,
+      role: true,
+      city: true,
+      profileImageUrl: true,
+      emailOrderUpdates: true,
+    },
+  })
   const passwordMatches = user && await bcrypt.compare(request.body.password, user.passwordHash)
   if (!passwordMatches) {
     return response.status(401).json({ message: 'E-mail ou mot de passe incorrect.' })
@@ -67,10 +83,14 @@ export async function getCurrentUser(request, response) {
 }
 
 export async function updateProfile(request, response) {
-  Object.assign(request.user, request.body)
-  if (request.file) request.user.profileImageUrl = `/uploads/${request.file.filename}`
-  await request.user.save()
-  response.json({ user: publicUser(request.user) })
+  const user = await prisma.user.update({
+    where: { id: request.user.id },
+    data: {
+      ...request.body,
+      ...(request.file ? { profileImageUrl: `/uploads/${request.file.filename}` } : {}),
+    },
+  })
+  response.json({ user: publicUser(user) })
 }
 
 export async function logout(request, response) {
@@ -84,8 +104,10 @@ export async function logout(request, response) {
         throw error
       }
     }
-    if (typeof payload === 'object' && payload?.sid && payload?.sub) {
-      await AuthSession.deleteOne({ _id: payload.sid, user: payload.sub })
+    if (typeof payload === 'object' && isUuid(payload?.sid) && isUuid(payload?.sub)) {
+      await prisma.authSession.deleteMany({
+        where: { id: payload.sid, userId: payload.sub },
+      })
     }
   }
 

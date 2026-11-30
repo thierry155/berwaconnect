@@ -11,6 +11,6 @@ const router = Router()
 router.use(requireAuth)
 router.get('/', asyncHandler(listOrders))
 router.post('/', validateBody(createOrderSchema), asyncHandler(createOrder))
-router.post('/:orderId/confirm-payment', requireRole('seller'), asyncHandler(confirmOrderPayment))
+router.post('/:orderId/confirm-payment', requireRole('seller', 'admin'), asyncHandler(confirmOrderPayment))
 
 export default router

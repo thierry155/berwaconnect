@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                 String        @id @default(uuid()) @db.Uuid
+  name               String        @db.VarChar(80)
+  email              String        @unique @db.VarChar(254)
+  passwordHash       String
+  role               String        @default("buyer") @db.VarChar(20)
+  city               String        @default("Bujumbura") @db.VarChar(80)
+  profileImageUrl    String        @default("") @db.VarChar(2048)
+  emailOrderUpdates  Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  authSessions       AuthSession[]
+  products           Product[]     @relation("SellerProducts")
+  cart               Cart?
+  comments           Comment[]     @relation("CommentAuthor")
+  reactions          Reaction[]
+  buyerOrders        Order[]       @relation("BuyerOrders")
+  sellerOrders       Order[]       @relation("SellerOrders")
+  buyerPayments      Payment[]     @relation("BuyerPayments")
+  sellerPayments     Payment[]     @relation("SellerPayments")
+  confirmedPayments  Payment[]     @relation("ConfirmedPayments")
+  notifications      Notification[]
+  sentMessages       Message[]     @relation("SentMessages")
+  receivedMessages  Message[]     @relation("ReceivedMessages")
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model Product {
+  id             String      @id @default(uuid()) @db.Uuid
+  sellerId       String      @db.Uuid
+  title          String      @db.VarChar(100)
+  category       String      @db.VarChar(40)
+  description    String      @db.VarChar(2000)
+  price          Int
+  stock          Int
+  imageUrl       String      @default("") @db.VarChar(2048)
+  phone          String      @db.VarChar(30)
+  contactEmail   String      @db.VarChar(254)
+  workplace      String      @db.VarChar(120)
+  commentCount   Int         @default(0)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  seller         User        @relation("SellerProducts", fields: [sellerId], references: [id], onDelete: Restrict)
+  cartItems      CartItem[]
+  comments       Comment[]
+  reactions      Reaction[]
+  orderItems     OrderItem[]
+
+  @@index([sellerId])
+  @@index([createdAt])
+  @@map("products")
+}
+
+model Cart {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @unique @db.Uuid
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @db.Uuid
+  productId String   @db.Uuid
+  quantity  Int
+  createdAt DateTime @default(now())
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+model Order {
+  id              String        @id @default(uuid()) @db.Uuid
+  buyerId         String        @db.Uuid
+  sellerId        String        @db.Uuid
+  total           Float
+  shippingAddress String        @db.VarChar(500)
+  status          String        @default("awaiting_payment") @db.VarChar(30)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  buyer           User          @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller          User          @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+  payment         Payment?
+  notifications   Notification[]
+
+  @@index([buyerId, createdAt])
+  @@index([sellerId, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  productId String?  @db.Uuid
+  title     String   @db.VarChar(100)
+  quantity  Int
+  unitPrice Int
+  position  Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@map("order_items")
+}
+
+model Payment {
+  id                    String    @id @default(uuid()) @db.Uuid
+  orderId               String    @unique @db.Uuid
+  buyerId               String    @db.Uuid
+  sellerId              String    @db.Uuid
+  method                String    @db.VarChar(30)
+  amount                Float
+  phone                 String    @default("") @db.VarChar(30)
+  transactionReference  String    @default("") @db.VarChar(100)
+  status                String    @default("pending") @db.VarChar(20)
+  confirmedById         String?   @db.Uuid
+  confirmedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  order                 Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  buyer                 User      @relation("BuyerPayments", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller                User      @relation("SellerPayments", fields: [sellerId], references: [id], onDelete: Restrict)
+  confirmedBy           User?     @relation("ConfirmedPayments", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@map("payments")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  type        String    @db.VarChar(20)
+  title       String    @db.VarChar(120)
+  message     String    @db.VarChar(500)
+  orderId     String?   @db.Uuid
+  readAt      DateTime?
+  emailStatus String    @default("not_configured") @db.VarChar(20)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order       Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model Message {
+  id          String    @id @default(uuid()) @db.Uuid
+  senderId    String    @db.Uuid
+  recipientId String    @db.Uuid
+  text        String    @db.VarChar(2000)
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sender      User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient   User      @relation("ReceivedMessages", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, recipientId, createdAt])
+  @@map("messages")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @db.Uuid
+  authorId  String   @db.Uuid
+  text      String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  author    User     @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
+  @@map("comments")
+}
+
+model Reaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  productId String   @db.Uuid
+  type      String   @db.VarChar(10)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("reactions")
+}

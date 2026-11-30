@@ -3,11 +3,7 @@ import { connectDatabase } from './config/database.js'
 import { env } from './config/env.js'
 
 async function startServer() {
-  if (env.mongoUri) {
-    await connectDatabase(env.mongoUri)
-  } else {
-    console.warn('MONGO_URI absent : le serveur démarre sans connexion à MongoDB.')
-  }
+  await connectDatabase()
 
   app.listen(env.port, () => {
     console.log(`BerwaConnect API disponible sur http://localhost:${env.port}`)

@@ -1,8 +1,8 @@
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
-import AuthSession from '../models/AuthSession.js'
-import User from '../models/User.js'
+import prisma from '../db/prisma.js'
 import AppError from '../utils/AppError.js'
+import { isUuid } from '../utils/ids.js'
 
 export const authCookieName = 'berwaconnect_session'
 
@@ -27,17 +27,29 @@ async function findSessionUser(request) {
     return null
   }
 
-  if (typeof payload !== 'object' || !payload.sub || !payload.sid) return null
+  if (typeof payload !== 'object' || !isUuid(payload.sub) || !isUuid(payload.sid)) return null
 
-  const session = await AuthSession.findOne({
-    _id: payload.sid,
-    user: payload.sub,
-    expiresAt: { $gt: new Date() },
+  const session = await prisma.authSession.findFirst({
+    where: {
+      id: payload.sid,
+      userId: payload.sub,
+      expiresAt: { gt: new Date() },
+    },
   })
   if (!session) return null
 
-  const user = await User.findById(payload.sub).select('_id name email role city emailOrderUpdates profileImageUrl')
-  return user
+  return prisma.user.findUnique({
+    where: { id: payload.sub },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      city: true,
+      emailOrderUpdates: true,
+      profileImageUrl: true,
+    },
+  })
 }
 
 export async function requireAuth(request, _response, next) {

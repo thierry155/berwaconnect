@@ -10,7 +10,6 @@ export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Indiquez votre nom (2 caractères minimum).').max(80),
   email: z.string().trim().email('Adresse e-mail invalide.').max(254).transform((value) => value.toLowerCase()),
   password,
-  role: z.enum(['buyer', 'seller']).default('buyer'),
 })
 
 export const loginSchema = z.object({

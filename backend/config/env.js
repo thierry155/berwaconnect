@@ -28,7 +28,7 @@ if (smtpValues.some(Boolean) &&
 export const env = {
   port,
   clientUrl: process.env.CLIENT_URL ?? 'http://localhost:5173',
-  mongoUri: process.env.MONGO_URI,
+  databaseUrl: process.env.DATABASE_URL,
   jwtSecret,
   nodeEnv: process.env.NODE_ENV ?? 'development',
   smtp: smtpHost

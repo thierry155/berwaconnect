@@ -1,13 +1,15 @@
 import { Router } from 'express'
-import mongoose from 'mongoose'
+import prisma from '../db/prisma.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
 
 const router = Router()
 
-router.get('/', (_request, response) => {
+router.get('/', asyncHandler(async (_request, response) => {
+  await prisma.$queryRaw`SELECT 1`
   response.json({
     status: 'ok',
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    database: 'connected',
   })
-})
+}))
 
 export default router

@@ -10,11 +10,17 @@ export function errorHandler(error, _request, response, _next) {
       : 'Le fichier envoyé est invalide.'
     return response.status(statusCode).json({ message })
   }
-  if (error.code === 11000) {
-    return response.status(409).json({ message: 'Cette adresse e-mail est déjà utilisée.' })
+  if (error.code === 'P2002') {
+    const target = Array.isArray(error.meta?.target)
+      ? error.meta.target.join(' ')
+      : String(error.meta?.target ?? '')
+    const message = target.includes('email')
+      ? 'Cette adresse e-mail est déjà utilisée.'
+      : 'Cette ressource existe déjà.'
+    return response.status(409).json({ message })
   }
-  if (error.name === 'ValidationError') {
-    return response.status(400).json({ message: error.message })
+  if (error.code === 'P2025') {
+    return response.status(404).json({ message: 'Ressource introuvable.' })
   }
 
   const statusCode = error.statusCode ?? 500

@@ -1,6 +1,6 @@
-import mongoose from 'mongoose'
+import prisma from '../db/prisma.js'
 
-export async function connectDatabase(uri) {
-  await mongoose.connect(uri)
-  console.log('Connexion à MongoDB établie.')
+export async function connectDatabase() {
+  await prisma.$connect()
+  console.log('Connexion à PostgreSQL établie.')
 }

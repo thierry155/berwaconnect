@@ -37,7 +37,7 @@ function CartDialog({ open, onClose, onChanged, onNotify }) {
     }
   }, [onChanged])
 
-  // Keep the dialog synchronized with the user's Atlas cart when opened.
+  // Keep the dialog synchronized with the user's saved cart when opened.
   useEffect(() => {
     if (open) {
       // oxlint-disable-next-line react/set-state-in-effect

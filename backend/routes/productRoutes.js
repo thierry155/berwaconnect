@@ -43,10 +43,10 @@ const upload = multer({
 })
 
 router.get('/', optionalAuth, asyncHandler(listProducts))
-router.post('/', requireAuth, requireRole('seller'), upload.single('photo'), validateBody(createProductSchema), asyncHandler(createProduct))
+router.post('/', requireAuth, requireRole('seller', 'admin'), upload.single('photo'), validateBody(createProductSchema), asyncHandler(createProduct))
 router.put('/:productId/reaction', requireAuth, validateBody(reactionSchema), asyncHandler(setProductReaction))
-router.patch('/:productId', requireAuth, requireRole('seller'), upload.single('photo'), validateBody(createProductSchema), asyncHandler(updateProduct))
-router.delete('/:productId', requireAuth, requireRole('seller'), asyncHandler(deleteProduct))
+router.patch('/:productId', requireAuth, requireRole('seller', 'admin'), upload.single('photo'), validateBody(createProductSchema), asyncHandler(updateProduct))
+router.delete('/:productId', requireAuth, requireRole('seller', 'admin'), asyncHandler(deleteProduct))
 router.get('/:productId/comments', asyncHandler(listComments))
 router.post('/:productId/comments', requireAuth, validateBody(createCommentSchema), asyncHandler(createComment))
 

@@ -108,7 +108,7 @@ function OrdersDialog({ open, user, onClose, onNotify }) {
               <h3>Mes achats</h3>
               <OrderList orders={orders} sellerView={false} />
             </section>
-            {user.role === 'seller' && (
+            {(user.role === 'seller' || user.role === 'admin') && (
               <section>
                 <h3>Commandes reçues</h3>
                 <OrderList
